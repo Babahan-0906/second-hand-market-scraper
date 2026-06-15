@@ -1,0 +1,6 @@
+# python cache
+__pycache__/
+*.pyc
+
+# scraper database
+seen_listings.json

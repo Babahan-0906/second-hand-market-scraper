@@ -1,0 +1,10 @@
+[Unit]
+Description=Run MacBook Pro Second-Hand Market Scraper every 10 minutes
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=10min
+Unit=macbook-scraper.service
+
+[Install]
+WantedBy=timers.target
