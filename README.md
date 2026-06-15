@@ -1,6 +1,6 @@
 # Second-Hand Market Scraper
 
-Monitors Bunjang and Danggeun for MacBook Pros (Apple Silicon, >=32GB RAM, 1.0M–1.8M KRW). Triggers clickable desktop notifications.
+Monitors Bunjang, Danggeun, and Joonggonara for MacBook Pros (Apple Silicon, >=32GB RAM, 1.0M–1.8M KRW). Triggers clickable desktop notifications.
 
 ## Setup & Config
 
