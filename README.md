@@ -1,32 +1,32 @@
-# second-hand-market-scraper
+# Second-Hand Market Scraper
 
-monitors bunjang and danggeun for macbook pros (apple silicon, >=32gb ram, 1.0m–1.8m krw). triggers clickable desktop notifications.
+Monitors Bunjang and Danggeun for MacBook Pros (Apple Silicon, >=32GB RAM, 1.0M–1.8M KRW). Triggers clickable desktop notifications.
 
-## setup & config
+## Setup & Config
 
-configure values in `config.py`:
+Configure values in `config.py`:
 ```python
 SEARCH_QUERY = "맥북 프로"
 PRICE_MIN = 1000000
 PRICE_MAX = 1800000
 ```
 
-## commands
+## Commands
 
-run commands under user systemd manager (no sudo required):
+Run commands under the user systemd manager (no sudo required):
 
 ```bash
-# status & logs
+# Check status & logs
 systemctl --user status macbook-scraper.timer
 journalctl --user -u macbook-scraper.service -n 50 -f
 
-# trigger manual run
+# Trigger manual run
 systemctl --user start macbook-scraper.service
 
-# stop or disable
+# Stop or disable
 systemctl --user stop macbook-scraper.timer
 systemctl --user disable macbook-scraper.timer
 
-# enable & start
+# Enable & start on boot
 systemctl --user enable --now macbook-scraper.timer
 ```
