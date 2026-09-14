@@ -3,6 +3,7 @@ import os
 import re
 import argparse
 import urllib.parse
+from datetime import datetime, timezone
 import config
 from bunjang import fetch_bunjang_listings
 from daangn import fetch_daangn_listings, DAANGN_ORIGIN
@@ -29,9 +30,10 @@ RE_INTEL_HARD = re.compile(r'(intel|인텔|코어\s*i[3579]|\bi[3579]\b)', re.IG
 # model; in a description it is usually just a purchase date or unrelated.
 RE_INTEL_YEAR = re.compile(r'\b(2015|2016|2017|2018|2019)\b')
 
-# Apple Silicon chip. No trailing \b, so glued spellings ("M1pro", "m2max") match;
-# the leading \b still keeps it out of part numbers like "A2485" or "MVVK2KH".
-RE_APPLE_SILICON = re.compile(r'\bm[1-4](?!\d)', re.IGNORECASE)
+# Apple Silicon chip, capturing the generation. No trailing \b, so glued spellings
+# ("M1pro", "m2max") match; the leading \b still keeps it out of part numbers like
+# "A2485" or "MVVK2KH".
+RE_CHIP_GEN = re.compile(r'\bm([1-4])(?!\d)', re.IGNORECASE)
 
 # Max-tier chips were never sold below these RAM sizes, so the chip name alone
 # proves the listing qualifies even when the seller never states the memory.
@@ -91,6 +93,17 @@ def parse_ram_from_text(text):
     valid = set(VALID_RAM_SIZES)
     return [size for size in ram_candidates if size in valid]
 
+def parse_chip_generation(title, description):
+    """Returns the Apple Silicon generation as an int, or None if none is named.
+
+    The title is authoritative: it names the machine for sale, while a description
+    may mention other generations in passing ("M4보다 저렴합니다")."""
+    for text in (title, description):
+        generations = [int(m.group(1)) for m in RE_CHIP_GEN.finditer(text)]
+        if generations:
+            return max(generations)
+    return None
+
 def implied_min_ram(text):
     """Returns the RAM floor guaranteed by the chip name, or None if not a Max chip."""
     match = RE_MAX_CHIP.search(text)
@@ -105,6 +118,30 @@ def parse_ram_size(title, description):
     rams = parse_ram_from_text(combined)
     max_ram = max(rams) if rams else None
     return max_ram if max_ram and max_ram >= 32 else None
+
+def parse_created_at(value):
+    """Parses a listing timestamp into an aware datetime, or None if unusable.
+
+    The three scrapers disagree on format: Danggeun sends ISO with a "Z" or a
+    "+09:00" offset, while Bunjang and Joonggonara send naive local time."""
+    if not value:
+        return None
+    text = str(value).strip()
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    # A naive timestamp came from a scraper working in local time.
+    return parsed.astimezone() if parsed.tzinfo is None else parsed
+
+def listing_age_days(item):
+    """Age of a listing in days, or None when it has no usable timestamp."""
+    posted = parse_created_at(item.get("created_at"))
+    if posted is None:
+        return None
+    return (datetime.now(timezone.utc) - posted).total_seconds() / 86400
 
 def check_macbook_match(item):
     """
@@ -125,12 +162,18 @@ def check_macbook_match(item):
     if price < config.PRICE_MIN:
         return False, f"Price {price:,} KRW below limit ({config.PRICE_MIN:,} KRW)"
 
-    # 2. Drop wanted-to-buy posts, dealer ads, and parts units
+    # 2. Drop stale listings. Missing timestamps pass, rather than silently
+    #    dropping everything if a scraper stops reporting dates.
+    age_days = listing_age_days(item)
+    if age_days is not None and age_days > config.MAX_LISTING_AGE_DAYS:
+        return False, f"Posted {age_days:.0f} days ago (limit {config.MAX_LISTING_AGE_DAYS} days)"
+
+    # 3. Drop wanted-to-buy posts, dealer ads, and parts units
     exclude_match = RE_EXCLUDE_TITLE.search(title)
     if exclude_match:
         return False, f"Not a sale listing ({exclude_match.group(0)})"
 
-    # 3. Verify it is a MacBook Pro and NOT a MacBook Air (unless title clearly lists "Pro")
+    # 4. Verify it is a MacBook Pro and NOT a MacBook Air (unless title clearly lists "Pro")
     if "pro" not in title_lower and "프로" not in title and "mbp" not in title_lower:
         if "pro" not in desc_lower and "프로" not in desc_lower and "mbp" not in desc_lower:
             return False, "Not a MacBook Pro model (no 'Pro' keyword)"
@@ -138,16 +181,19 @@ def check_macbook_match(item):
     if ("air" in title_lower or "에어" in title) and not ("pro" in title_lower or "프로" in title):
         return False, "Excluding MacBook Air model"
 
-    # 4. Ignore Intel models (strictly)
+    # 5. Ignore Intel models (strictly)
     intel_match = RE_INTEL_HARD.search(combined_text) or RE_INTEL_YEAR.search(title)
     if intel_match:
         return False, f"Intel model detected ({intel_match.group(0)})"
 
-    # 5. Ensure it has Apple Silicon mention
-    if not RE_APPLE_SILICON.search(combined_text):
+    # 6. Ensure it has Apple Silicon, recent enough to be worth the money
+    chip_gen = parse_chip_generation(title_lower, desc_lower)
+    if chip_gen is None:
         return False, "No Apple Silicon chip mention (M1/M2/M3/M4)"
+    if chip_gen < config.MIN_CHIP_GENERATION:
+        return False, f"M{chip_gen} is older than the M{config.MIN_CHIP_GENERATION} minimum"
 
-    # 6. Parse RAM from combined text (checking both title and description)
+    # 7. Parse RAM from combined text (checking both title and description)
     desc_rams = parse_ram_from_text(combined_text)
     if not desc_rams:
         # Sellers often omit memory on Max-tier machines, where it is implied anyway.

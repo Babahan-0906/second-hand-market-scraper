@@ -1,22 +1,25 @@
 import unittest
-from main import is_matching_macbook, parse_ram_size, parse_ram_from_text, check_macbook_match
+from datetime import datetime, timedelta, timezone
+import config
+from main import (is_matching_macbook, parse_ram_size, parse_ram_from_text,
+                  check_macbook_match, parse_created_at, listing_age_days)
 
 class TestMacBookFilters(unittest.TestCase):
     
     def test_parse_ram_size(self):
         # Specific RAM sizes
-        self.assertEqual(parse_ram_size("맥북프로 M1 32GB", ""), 32)
+        self.assertEqual(parse_ram_size("맥북프로 M2 32GB", ""), 32)
         self.assertEqual(parse_ram_size("맥북프로 M2 Max 64G", "설명글"), 64)
         self.assertEqual(parse_ram_size("맥북 프로", "메모리는 96기가입니다"), 96)
         
         # Contextual RAM
-        self.assertEqual(parse_ram_size("맥북 프로 M1", "ram : 32gb"), 32)
+        self.assertEqual(parse_ram_size("맥북 프로 M2", "ram : 32gb"), 32)
         self.assertEqual(parse_ram_size("맥북", "RAM - 32GB"), 32)
         self.assertEqual(parse_ram_size("맥북 프로 M2", "메모리: 64기가"), 64)
         self.assertEqual(parse_ram_size("맥북", "memory 36g"), 36)
         
         # SSD false positives vs true 128GB RAM
-        self.assertEqual(parse_ram_size("맥북 프로 M1 Max 128GB", "ssd 2tb"), 128)
+        self.assertEqual(parse_ram_size("맥북 프로 M3 Max 128GB", "ssd 2tb"), 128)
         self.assertEqual(parse_ram_size("맥북 프로", "128gb ssd 장착"), None)
         self.assertEqual(parse_ram_size("맥북", "SSD 128G 모델입니다"), None)
         
@@ -26,8 +29,8 @@ class TestMacBookFilters(unittest.TestCase):
         
     def test_is_matching_macbook_positive(self):
         # M1 Pro 32GB
-        title = "맥북 프로 14인치 M1 Pro 32GB 512GB 스페이스그레이"
-        desc = "M1 Pro 10코어 / GPU 16코어 / RAM 32GB / SSD 512GB 모델 판매합니다. 매우 깨끗합니다."
+        title = "맥북 프로 14인치 M2 Pro 32GB 512GB 스페이스그레이"
+        desc = "M2 Pro 10코어 / GPU 16코어 / RAM 32GB / SSD 512GB 모델 판매합니다. 매우 깨끗합니다."
         self.assertTrue(is_matching_macbook(title, desc))
         
         # M2 Max 64GB
@@ -59,13 +62,13 @@ class TestMacBookFilters(unittest.TestCase):
         
     def test_is_matching_macbook_negative_low_ram(self):
         # M1 Pro 16GB
-        title = "맥북프로 M1 Pro 14인치 16GB 512GB"
+        title = "맥북프로 M2 Pro 14인치 16GB 512GB"
         desc = "램 16기가, SSD 512기가 기본형 모델입니다."
         self.assertFalse(is_matching_macbook(title, desc))
         
     def test_is_matching_macbook_negative_false_comparison(self):
         # Mentioning 32GB but actually 16GB
-        title = "맥북 프로 14인치 M1 Pro 16GB 512GB 판매"
+        title = "맥북 프로 14인치 M2 Pro 16GB 512GB 판매"
         desc = "16G 램 모델입니다. 이번에 32G 모델로 업그레이드하면서 판매하게 되었습니다."
         self.assertFalse(is_matching_macbook(title, desc))
 
@@ -74,29 +77,29 @@ class TestLiveFailureCases(unittest.TestCase):
 
     def test_gpu_core_count_is_not_ram(self):
         # "24GPU" / "18GPU" used to parse as 24GB / 18GB of RAM.
-        self.assertEqual(parse_ram_from_text("M1 Max 32GB 1TB 24GPU"), [32])
+        self.assertEqual(parse_ram_from_text("M2 Max 32GB 1TB 24GPU"), [32])
         self.assertEqual(parse_ram_from_text("M3 Pro 12코어 CPU 18GPU 36GB"), [36])
 
     def test_gpu_core_count_no_longer_blocks_match(self):
         # 1,600,000 KRW M1 Max 32GB, previously dropped as a "false comparison".
-        title = "맥북프로 16형 (2021) M1 Max 32GB 1TB 24GPU 스페이스 그레이"
+        title = "맥북프로 16형 M2 Max 32GB 1TB 24GPU 스페이스 그레이"
         desc = "작년에 구매했고 새로 M4로 넘어가면서 판매합니다."
         self.assertTrue(is_matching_macbook(title, desc))
 
     def test_glued_chip_names(self):
-        self.assertTrue(is_matching_macbook("맥북프로 16 A2485 M1pro 32G 1T", ""))
-        self.assertTrue(is_matching_macbook("맥북프로 M1max 64GB 1TB", ""))
+        self.assertTrue(is_matching_macbook("맥북프로 16 A2485 M2pro 32G 1T", ""))
+        self.assertTrue(is_matching_macbook("맥북프로 M3max 64GB 1TB", ""))
 
     def test_unitless_ram_storage_shorthand(self):
         # 1,710,000 KRW listing that reported "No valid RAM size found".
-        self.assertTrue(is_matching_macbook("맥북프로 16인치 m1 pro 32 512gb", ""))
+        self.assertTrue(is_matching_macbook("맥북프로 16인치 m2 pro 32 512gb", ""))
         self.assertTrue(is_matching_macbook("맥북프로 M2 Max 32/1TB 팝니다", ""))
         self.assertFalse(is_matching_macbook("맥북프로 13인치 2022 m2 /16/1tb", ""))
 
     def test_max_chip_implies_ram_floor(self):
         # Max-tier chips were never sold under 32GB, so an unstated size is fine.
         self.assertTrue(is_matching_macbook("맥북프로 16인치 M3 Max 팝니다", "깨끗합니다"))
-        self.assertTrue(is_matching_macbook("맥북프로 M1 Max 1TB", "풀박스"))
+        self.assertTrue(is_matching_macbook("맥북프로 M2 Max 1TB", "풀박스"))
         # A non-Max chip with no stated RAM stays out.
         self.assertFalse(is_matching_macbook("맥북프로 M3 Pro 14인치", "상태 좋아요"))
 
@@ -108,22 +111,77 @@ class TestLiveFailureCases(unittest.TestCase):
 
     def test_intel_year_only_counts_in_title(self):
         # A purchase date in the description is not an Intel signal.
-        title = "맥북프로 14인치 M1 Pro 32GB 512GB"
+        title = "맥북프로 14인치 M2 Pro 32GB 512GB"
         desc = "2019년부터 맥만 써왔습니다. 상태 최상."
         self.assertTrue(is_matching_macbook(title, desc))
         # A bare year in the title still names an Intel model.
-        self.assertFalse(is_matching_macbook("맥북 프로 16인치 2019 32GB", "M1 충전기 호환"))
+        self.assertFalse(is_matching_macbook("맥북 프로 16인치 2019 32GB", "M2 충전기 호환"))
 
     def test_wanted_to_buy_and_parts_listings_excluded(self):
-        for bad_title in ["맥북프로 M1 Max 32GB 삽니다", "맥북프로 M2 Max 64GB 구합니다",
-                          "맥북프로 M1 Pro 32GB 부품용", "맥북 매입 M3 Max 36GB"]:
+        for bad_title in ["맥북프로 M2 Max 32GB 삽니다", "맥북프로 M2 Max 64GB 구합니다",
+                          "맥북프로 M3 Pro 32GB 부품용", "맥북 매입 M3 Max 36GB"]:
             self.assertFalse(is_matching_macbook(bad_title, ""), bad_title)
 
     def test_price_bound_is_21m(self):
-        item = {"title": "맥북프로 M1 Max 32GB 1TB", "description": "", "price": 2100000}
+        item = {"title": "맥북프로 M2 Max 32GB 1TB", "description": "", "price": 2100000}
         self.assertTrue(check_macbook_match(item)[0])
         item["price"] = 2100001
         self.assertFalse(check_macbook_match(item)[0])
+
+
+    def test_m1_generation_is_too_old(self):
+        # M1, M1 Pro and M1 Max are all below the configured floor, however
+        # well they otherwise qualify.
+        for old_title in ["맥북프로 14인치 M1 Pro 32GB 512GB", "맥북프로 16 M1 Max 64GB 1TB",
+                          "맥북프로 M1max 32GB", "맥북 프로 M1 Max 1TB"]:
+            self.assertFalse(is_matching_macbook(old_title, ""), old_title)
+
+    def test_newer_generations_still_match(self):
+        for title in ["맥북프로 14인치 M2 Pro 32GB 512GB", "맥북프로 16 M3 Max 1TB",
+                      "맥북프로 M4 Max 48GB 1TB"]:
+            self.assertTrue(is_matching_macbook(title, ""), title)
+
+    def test_generation_comes_from_title_not_description(self):
+        # A passing M1 mention in the description must not age out an M3 machine.
+        self.assertTrue(is_matching_macbook(
+            "맥북프로 14인치 M3 Pro 36GB 512GB", "이전에 쓰던 M1 에어보다 훨씬 빠릅니다."))
+
+
+class TestListingAge(unittest.TestCase):
+
+    def _item(self, created_at):
+        return {"title": "맥북프로 M3 Max 36GB 1TB", "description": "", "price": 1900000,
+                "created_at": created_at}
+
+    def test_parses_each_scrapers_timestamp_format(self):
+        # Danggeun sends UTC with a "Z", or an explicit offset; the others naive local.
+        for value in ["2026-09-14T13:19:28.553Z", "2026-06-10T18:35:36.868+09:00",
+                      "2026-09-14T22:19:28"]:
+            self.assertIsNotNone(parse_created_at(value), value)
+        self.assertIsNone(parse_created_at(""))
+        self.assertIsNone(parse_created_at("2년 전"))
+
+    def test_fresh_listing_matches(self):
+        fresh = (datetime.now(timezone.utc) - timedelta(days=3)).isoformat()
+        self.assertTrue(check_macbook_match(self._item(fresh))[0])
+
+    def test_stale_listing_rejected(self):
+        stale = (datetime.now(timezone.utc) - timedelta(days=730)).isoformat()
+        matched, reason = check_macbook_match(self._item(stale))
+        self.assertFalse(matched)
+        self.assertIn("days ago", reason)
+
+    def test_boundary_is_the_configured_limit(self):
+        limit = config.MAX_LISTING_AGE_DAYS
+        just_inside = (datetime.now(timezone.utc) - timedelta(days=limit - 1)).isoformat()
+        just_outside = (datetime.now(timezone.utc) - timedelta(days=limit + 1)).isoformat()
+        self.assertTrue(check_macbook_match(self._item(just_inside))[0])
+        self.assertFalse(check_macbook_match(self._item(just_outside))[0])
+
+    def test_missing_timestamp_is_not_dropped(self):
+        # A scraper that stops reporting dates should not silently mute everything.
+        self.assertTrue(check_macbook_match(self._item(""))[0])
+        self.assertIsNone(listing_age_days({"created_at": None}))
 
 
 if __name__ == "__main__":

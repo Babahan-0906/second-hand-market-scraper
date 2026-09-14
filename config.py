@@ -5,6 +5,16 @@ SEARCH_QUERY = "맥북 프로"
 PRICE_MIN = 1000000      # Lower bound to filter out accessories, cases, and dummy listings
 PRICE_MAX = 2100000     # Upper bound (2.1 million KRW)
 
+# Oldest Apple Silicon generation worth a notification. M1 machines (M1 Pro and
+# M1 Max included) are old enough now that they are not worth the money, so the
+# floor is M2. Set to 1 to see M1 listings again.
+MIN_CHIP_GENERATION = 2
+
+# Ignore listings posted longer ago than this. Bunjang and Joonggonara return
+# newest-first, but Danggeun's search returns a backlog going back years, and a
+# listing still up after a month is usually stale or overpriced.
+MAX_LISTING_AGE_DAYS = 30
+
 # Danggeun (당근마켓) is hyperlocal: every search is pinned to a single neighborhood
 # via the `in=` query param, and with no region given the server geo-pins to whatever
 # neighborhood its own IP resolves to. To cover listings from all over Korea we query
