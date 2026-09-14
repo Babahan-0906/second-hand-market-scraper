@@ -3,7 +3,22 @@ import os
 # Scraper Settings
 SEARCH_QUERY = "맥북 프로"
 PRICE_MIN = 1000000      # Lower bound to filter out accessories, cases, and dummy listings
-PRICE_MAX = 1800000     # Upper bound (1.8 million KRW)
+PRICE_MAX = 2100000     # Upper bound (2.1 million KRW)
+
+# Danggeun (당근마켓) is hyperlocal: every search is pinned to a single neighborhood
+# via the `in=` query param, and with no region given the server geo-pins to whatever
+# neighborhood its own IP resolves to. To cover listings from all over Korea we query
+# several busy metro neighborhoods per run and merge/dedupe the results.
+# Each value is a Danggeun leaf "동" region dbId (only the numeric id matters in `in=`).
+DAANGN_SEED_REGIONS = [
+    6035,  # 서울 강남구 역삼동
+    6494,  # 인천 남동구 간석동
+    1260,  # 경기 수원시 장안구 파장동
+    5678,  # 대구 중구 계산동1가
+    5900,  # 부산 남구 용호동
+    5552,  # 광주 서구 금호동
+    1140,  # 대전 서구 내동
+]
 
 # Seen listings database file
 SEEN_LISTINGS_FILE = os.path.join(

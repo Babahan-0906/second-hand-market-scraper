@@ -1,6 +1,6 @@
 # Second-Hand Market Scraper
 
-Monitors Bunjang, Danggeun, and Joonggonara for MacBook Pros (Apple Silicon, >=32GB RAM, 1.0M–1.8M KRW). Triggers clickable desktop notifications.
+Monitors Bunjang, Danggeun, and Joonggonara for MacBook Pros (Apple Silicon, >=32GB RAM, 1.0M–2.1M KRW). Triggers clickable desktop notifications.
 
 ## Setup & Config
 
@@ -8,7 +8,7 @@ Configure values in `config.py`:
 ```python
 SEARCH_QUERY = "맥북 프로"
 PRICE_MIN = 1000000
-PRICE_MAX = 1800000
+PRICE_MAX = 2100000
 ```
 
 ## Commands

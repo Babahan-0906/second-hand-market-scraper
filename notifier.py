@@ -1,6 +1,7 @@
 import subprocess
 import requests
 import urllib.parse
+import html
 import config
 
 import threading
@@ -67,7 +68,7 @@ def send_telegram_notification(title, body, url=None):
     # Construct message in HTML format
     message_text = f"<b>{title}</b>\n\n{body}"
     if url:
-        message_text += f"\n\n<a href='{url}'>👉 매물 보러가기</a>"
+        message_text += f"\n\n<a href='{html.escape(url, quote=True)}'>👉 매물 보러가기</a>"
         
     url_endpoint = f"https://api.telegram.org/bot{token}/sendMessage"
     payload = {
@@ -95,10 +96,12 @@ def notify_match(item):
     price_val = item.get('price', 0)
     formatted_price = f"{price_val:,}원"
     
+    # Telegram parses this as HTML, so a "&" or "<" in a seller's title would
+    # otherwise fail the whole send with a 400.
     body = (
-        f"<b>제목</b>: {item.get('title')}\n"
+        f"<b>제목</b>: {html.escape(str(item.get('title', '')))}\n"
         f"<b>가격</b>: {formatted_price}\n"
-        f"<b>위치</b>: {item.get('location', '미등록')}"
+        f"<b>위치</b>: {html.escape(str(item.get('location') or '미등록'))}"
     )
     
     # Plain text version for desktop notification

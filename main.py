@@ -2,52 +2,99 @@ import json
 import os
 import re
 import argparse
+import urllib.parse
 import config
 from bunjang import fetch_bunjang_listings
-from daangn import fetch_daangn_listings
+from daangn import fetch_daangn_listings, DAANGN_ORIGIN
 from joongna import fetch_joongna_listings
 from notifier import notify_match
 
 # Regex patterns for filtering
-# Exclude Intel models and older years
-RE_INTEL = re.compile(r'\b(intel|인텔|i7|i9|2019|2018|2017|2016|2015)\b', re.IGNORECASE)
 
-# Ensure it's Apple Silicon
-RE_APPLE_SILICON = re.compile(r'\b(m1|m2|m3|m4)\b', re.IGNORECASE)
+# A GB unit. The ascii spellings must not run into another letter, so GPU core
+# counts ("24GPU", "18GPU") are never read as RAM sizes, while Korean particles
+# trailing 기가 ("96기가입니다") stay allowed.
+UNIT = r'(?:(?:gb|gib|g)(?![a-z])|기가)'
+
+# Ordered longest-first so "128" is never matched as "12" + "8".
+VALID_RAM_SIZES = (128, 96, 64, 48, 36, 32, 24, 18, 16, 8)
+RAM_ALT = "|".join(str(s) for s in VALID_RAM_SIZES)
+
+# Words that mark a number as storage rather than memory.
+STORAGE_WORDS = r'ssd|저장공간|저장용량|용량|하드|hdd|sata|nvme|외장'
+
+# Hard Intel evidence: always disqualifying, wherever it appears.
+RE_INTEL_HARD = re.compile(r'(intel|인텔|코어\s*i[3579]|\bi[3579]\b)', re.IGNORECASE)
+# Intel-era model years. Only meaningful in a title, where a bare year names the
+# model; in a description it is usually just a purchase date or unrelated.
+RE_INTEL_YEAR = re.compile(r'\b(2015|2016|2017|2018|2019)\b')
+
+# Apple Silicon chip. No trailing \b, so glued spellings ("M1pro", "m2max") match;
+# the leading \b still keeps it out of part numbers like "A2485" or "MVVK2KH".
+RE_APPLE_SILICON = re.compile(r'\bm[1-4](?!\d)', re.IGNORECASE)
+
+# Max-tier chips were never sold below these RAM sizes, so the chip name alone
+# proves the listing qualifies even when the seller never states the memory.
+RE_MAX_CHIP = re.compile(r'\bm([1-4])\s*(?:max|맥스)\b', re.IGNORECASE)
+MAX_CHIP_MIN_RAM = {1: 32, 2: 32, 3: 36, 4: 36}
+
+# Wanted-to-buy posts and dealer ads: matched against the title only, where these
+# words are unambiguous (a description may well say "부품용은 아닙니다").
+RE_EXCLUDE_TITLE = re.compile(r'(삽니다|구합니다|구해요|구매합니다|(?<!구)매입|부품용|침수)')
+
+def _storage_adjacent(text, start, end):
+    """True if a storage keyword sits immediately beside the match, e.g. "SSD 128G"
+    or "128gb ssd". Only direct adjacency counts: in "32GB 512GB SSD" the SSD
+    belongs to the 512, so the 32 is still RAM."""
+    line_start = text.rfind("\n", 0, start) + 1
+    line_end = text.find("\n", end)
+    if line_end == -1:
+        line_end = len(text)
+    before = text[line_start:start]
+    after = text[end:line_end]
+    if re.search(r'(?:' + STORAGE_WORDS + r')\s*[:\-]?\s*$', before, re.IGNORECASE):
+        return True
+    if re.search(r'^\s*[:\-]?\s*(?:' + STORAGE_WORDS + r')', after, re.IGNORECASE):
+        return True
+    return False
 
 def parse_ram_from_text(text):
     """Parses RAM candidates from text and returns a list of matched RAM integers."""
     ram_candidates = []
-    
-    # 1. Number + GB/G/기가/Gib + RAM/메모리/Memory/ram (e.g., "16g 램", "32기가 메모리")
-    pattern1 = re.compile(r'(\d+)\s*(?:gb|g|기가|gib)?\s*(?:램|메모리|memory|ram)', re.IGNORECASE)
+
+    # 1. Number + optional unit + RAM/메모리/Memory (e.g., "16g 램", "32기가 메모리")
+    pattern1 = re.compile(r'(\d+)\s*' + UNIT + r'?\s*(?:램|메모리|memory|ram)', re.IGNORECASE)
     for match in pattern1.finditer(text):
         ram_candidates.append(int(match.group(1)))
-        
-    # 2. RAM/메모리/Memory + particles + number + unit (e.g., "메모리는 96기가", "램 16g")
-    pattern2 = re.compile(r'(?:램|메모리|ram|memory)[가-힣a-zA-Z]*\s*[:\-\s]?\s*(\d+)\s*(?:gb|g|기가|gib)?', re.IGNORECASE)
+
+    # 2. RAM/메모리/Memory + particles + number + optional unit (e.g., "메모리는 96기가", "램 16g")
+    pattern2 = re.compile(r'(?:램|메모리|\bram|\bmemory)[가-힣a-zA-Z]*\s*[:\-\s]?\s*(\d+)\s*' + UNIT + r'?', re.IGNORECASE)
     for match in pattern2.finditer(text):
         ram_candidates.append(int(match.group(1)))
-        
-    # 3. Standalone RAM sizes with unit (8, 16, 18, 24, 32, 36, 48, 64, 96 GB)
-    pattern3 = re.compile(r'\b(8|16|18|24|32|36|48|64|96)\s*(?:gb|g|기가|gib)', re.IGNORECASE)
+
+    # 3. Standalone RAM size with a unit, unless a storage keyword claims it
+    pattern3 = re.compile(r'\b(' + RAM_ALT + r')\s*' + UNIT, re.IGNORECASE)
     for match in pattern3.finditer(text):
-        ram_candidates.append(int(match.group(1)))
-        
-    # 4. Check for 128GB RAM (excluding SSD false positives)
-    pattern4 = re.compile(r'\b128\s*(?:gb|g|기가|gib)', re.IGNORECASE)
+        if not _storage_adjacent(text, match.start(), match.end()):
+            ram_candidates.append(int(match.group(1)))
+
+    # 4. Unitless RAM/storage shorthand common in Korean listings: "32 512gb",
+    #    "32/1TB", "/16/1tb". The second number identifies the first as RAM.
+    pattern4 = re.compile(
+        r'\b(' + RAM_ALT + r')\s*[/\\|]?\s*'
+        r'(?:(?:256|512|1024)\s*(?:gb|gib|g)?|(?:1|2|4|8)\s*(?:t|tb|테라))\b',
+        re.IGNORECASE
+    )
     for match in pattern4.finditer(text):
-        # We only reject if 128 is explicitly linked to storage keywords
-        # e.g., "ssd 128gb", "128gb ssd", "저장공간 128g"
-        ssd_pattern = re.compile(
-            r'(?:ssd|저장공간|하드|hdd|sata|nvme)[ \t]*[:\- \t]?[ \t]*128|128[ \t]*(?:gb|g|기가|gib)?[ \t]*(?:ssd|저장공간|하드|hdd|sata|nvme)',
-            re.IGNORECASE
-        )
-        if not ssd_pattern.search(text):
-            ram_candidates.append(128)
-            
-    valid_ram_sizes = {8, 16, 18, 24, 32, 36, 48, 64, 96, 128}
-    return [size for size in ram_candidates if size in valid_ram_sizes]
+        ram_candidates.append(int(match.group(1)))
+
+    valid = set(VALID_RAM_SIZES)
+    return [size for size in ram_candidates if size in valid]
+
+def implied_min_ram(text):
+    """Returns the RAM floor guaranteed by the chip name, or None if not a Max chip."""
+    match = RE_MAX_CHIP.search(text)
+    return MAX_CHIP_MIN_RAM.get(int(match.group(1))) if match else None
 
 def parse_ram_size(title, description):
     """
@@ -67,52 +114,64 @@ def check_macbook_match(item):
     title = item.get("title", "")
     description = item.get("description", "")
     price = item.get("price", 0)
-    
+
     title_lower = title.lower()
     desc_lower = description.lower()
     combined_text = f"{title_lower}\n{desc_lower}"
-    
+
     # 1. Price check
     if price > config.PRICE_MAX:
         return False, f"Price {price:,} KRW exceeds limit ({config.PRICE_MAX:,} KRW)"
     if price < config.PRICE_MIN:
         return False, f"Price {price:,} KRW below limit ({config.PRICE_MIN:,} KRW)"
-        
-    # 2. Verify it is a MacBook Pro and NOT a MacBook Air (unless title clearly lists "Pro")
-    if "pro" not in title_lower and "프로" not in title:
-        if "pro" not in desc_lower and "프로" not in desc_lower:
+
+    # 2. Drop wanted-to-buy posts, dealer ads, and parts units
+    exclude_match = RE_EXCLUDE_TITLE.search(title)
+    if exclude_match:
+        return False, f"Not a sale listing ({exclude_match.group(0)})"
+
+    # 3. Verify it is a MacBook Pro and NOT a MacBook Air (unless title clearly lists "Pro")
+    if "pro" not in title_lower and "프로" not in title and "mbp" not in title_lower:
+        if "pro" not in desc_lower and "프로" not in desc_lower and "mbp" not in desc_lower:
             return False, "Not a MacBook Pro model (no 'Pro' keyword)"
-            
+
     if ("air" in title_lower or "에어" in title) and not ("pro" in title_lower or "프로" in title):
         return False, "Excluding MacBook Air model"
-        
-    # 3. Ignore Intel models (strictly)
-    if RE_INTEL.search(combined_text):
-        intel_match = RE_INTEL.search(combined_text).group(0)
-        return False, f"Intel model detected ({intel_match})"
-        
-    # 4. Ensure it has Apple Silicon mention
+
+    # 4. Ignore Intel models (strictly)
+    intel_match = RE_INTEL_HARD.search(combined_text) or RE_INTEL_YEAR.search(title)
+    if intel_match:
+        return False, f"Intel model detected ({intel_match.group(0)})"
+
+    # 5. Ensure it has Apple Silicon mention
     if not RE_APPLE_SILICON.search(combined_text):
         return False, "No Apple Silicon chip mention (M1/M2/M3/M4)"
-        
-    # 5. Parse RAM from combined text (checking both title and description)
+
+    # 6. Parse RAM from combined text (checking both title and description)
     desc_rams = parse_ram_from_text(combined_text)
     if not desc_rams:
+        # Sellers often omit memory on Max-tier machines, where it is implied anyway.
+        implied = implied_min_ram(combined_text)
+        if implied:
+            return True, f"Matching MacBook Pro (Max chip implies >={implied}GB RAM, not stated)"
         return False, "No valid RAM size found in title or description"
-        
+
     max_ram = max(desc_rams)
     if max_ram < 32:
         return False, f"Parsed RAM size {max_ram}GB is < 32GB"
-        
-    # Handle false comparison cases: e.g. "I selling 16GB, upgraded to 32GB"
-    # If both a lower RAM (8/16/18/24) and a higher RAM (>=32) are present in the text:
+
+    # Handle false comparison cases: e.g. "I selling 16GB, upgraded to 32GB".
+    # Skipped when the title itself states a qualifying size, since the title
+    # describes the unit for sale and the description is the one telling a story.
+    title_rams = parse_ram_from_text(title_lower)
+    title_qualifies = bool(title_rams) and max(title_rams) >= 32
     lower_rams = [r for r in desc_rams if r < 32]
-    if lower_rams and max_ram >= 32:
+    if lower_rams and not title_qualifies:
         # Check if the description contains upgrade/change context
-        upgrade_keywords = ["업그레이드", "기변", "넘어", "바꾸", "새로", "구매", "upgrade", "changed"]
+        upgrade_keywords = ["업그레이드", "기변", "넘어", "바꾸", "upgrade", "changed"]
         if any(k in desc_lower for k in upgrade_keywords):
             return False, f"False comparison: mentions {lower_rams}GB alongside upgrade to {max_ram}GB"
-            
+
     return True, f"Matching MacBook Pro ({max_ram}GB RAM)"
 
 def is_matching_macbook(title, description):
@@ -140,6 +199,9 @@ def load_seen_listings():
                 elif entry.startswith("daangn_"):
                     pid = entry.replace("daangn_", "")
                     migrated.add(f"https://www.daangn.com/articles/{pid}")
+                elif entry.startswith("/"):
+                    # Danggeun hrefs were stored as site-relative paths before.
+                    migrated.add(urllib.parse.urljoin(DAANGN_ORIGIN, entry))
                 else:
                     migrated.add(entry)
             return migrated
