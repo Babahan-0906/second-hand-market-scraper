@@ -1,0 +1,15 @@
+[Unit]
+Description=MacBook Pro Second-Hand Market Scraper Service
+After=network.target
+
+[Service]
+Type=oneshot
+# Template, not a ready-to-use unit. The install command in the README fills in
+# the two placeholders below from the local checkout, so the unit works wherever
+# it lives and no one machine's paths get committed.
+WorkingDirectory=@CHECKOUT_DIR@
+ExecStart=@PYTHON@ @CHECKOUT_DIR@/main.py
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
+Environment=DISPLAY=:0
+StandardOutput=journal
+StandardError=journal

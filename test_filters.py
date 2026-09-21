@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 import config
 from main import (is_matching_macbook, parse_ram_size, parse_ram_from_text,
                   check_macbook_match, parse_created_at, listing_age_days)
+from daangn import extract_articles, count_product_ads
 
 class TestMacBookFilters(unittest.TestCase):
     
@@ -182,6 +183,45 @@ class TestListingAge(unittest.TestCase):
         # A scraper that stops reporting dates should not silently mute everything.
         self.assertTrue(check_macbook_match(self._item(""))[0])
         self.assertIsNone(listing_age_days({"created_at": None}))
+
+
+class TestDaangnResponseShapes(unittest.TestCase):
+    """Danggeun returns HTTP 200 for a throttled request too, so the only signal
+    is the shape of the payload. These pin down the three cases apart."""
+
+    ROUTE = "routes/kr.search.buy-sell._index"
+
+    def test_populated_response_is_read_normally(self):
+        loader = {"root": {}, self.ROUTE: {
+            "buySellArticles": [{"id": "1"}, {"id": "2"}],
+            "productAds": [{"id": "ad1"}] * 25,
+        }}
+        self.assertEqual(len(extract_articles(loader)), 2)
+        self.assertEqual(count_product_ads(loader), 25)
+
+    def test_older_container_name_still_read(self):
+        loader = {self.ROUTE: {"allPage": {"fleamarketArticles": [{"id": "1"}]}}}
+        self.assertEqual(len(extract_articles(loader)), 1)
+
+    def test_throttled_response_has_no_articles_and_no_ads(self):
+        # The shape fetch_daangn_region treats as a block rather than a miss.
+        loader = {"root": {}, self.ROUTE: {"buySellArticles": [], "productAds": []}}
+        self.assertEqual(extract_articles(loader), [])
+        self.assertEqual(count_product_ads(loader), 0)
+
+    def test_genuinely_empty_search_still_carries_ads(self):
+        # Empty article list but ads present: a real miss, not a block.
+        loader = {self.ROUTE: {"buySellArticles": [], "productAds": [{"id": "ad1"}]}}
+        self.assertEqual(extract_articles(loader), [])
+        self.assertEqual(count_product_ads(loader), 1)
+
+    def test_missing_container_is_distinct_from_empty(self):
+        # None means "layout changed, could not tell", not "nothing there".
+        self.assertIsNone(extract_articles({"root": {}, self.ROUTE: {}}))
+        self.assertIsNone(extract_articles({"root": {}}))
+
+    def test_ads_missing_entirely_counts_as_zero(self):
+        self.assertEqual(count_product_ads({self.ROUTE: {"buySellArticles": []}}), 0)
 
 
 if __name__ == "__main__":

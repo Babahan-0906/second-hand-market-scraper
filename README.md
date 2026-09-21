@@ -35,10 +35,34 @@ python -m unittest        # run filter tests
 
 ## Run on a timer
 
-Copy `macbook-scraper.service` and `macbook-scraper.timer` to
-`~/.config/systemd/user/`, then:
+`macbook-scraper.service.in` is a template: it carries no checkout path or
+interpreter of its own, so generate the real unit from it. Run this from the
+checkout directory, which is what `$PWD` picks up:
 
 ```bash
+mkdir -p ~/.config/systemd/user
+sed "s|@CHECKOUT_DIR@|$PWD|g; s|@PYTHON@|$(command -v python3)|g" \
+    macbook-scraper.service.in > ~/.config/systemd/user/macbook-scraper.service
+cp macbook-scraper.timer ~/.config/systemd/user/
+systemctl --user daemon-reload
 systemctl --user enable --now macbook-scraper.timer
 journalctl --user -u macbook-scraper.service -f
 ```
+
+Re-run the `sed` line after moving the checkout or switching interpreters.
+
+## Danggeun throttling
+
+Danggeun answers a throttled request with HTTP 200 and a structurally valid page
+whose article list and ad slots are both empty, which is indistinguishable from a
+genuine miss unless you look for it. The scraper treats that both-empty shape as
+a block, paces its seed-region requests instead of firing them back to back, and
+logs how many regions it failed to read:
+
+```
+[Danggeun] Region 6035: no articles and no ad slots - request looks throttled rather than genuinely empty.
+[Danggeun] 5 of 7 regions could not be read this run.
+```
+
+Seeing that on most runs means the source IP is being throttled, not that nobody
+is selling anything.
