@@ -34,11 +34,11 @@ RE_INTEL_YEAR = re.compile(r'\b(2015|2016|2017|2018|2019)\b')
 # Apple Silicon chip, capturing the generation. No trailing \b, so glued spellings
 # ("M1pro", "m2max") match; the leading \b still keeps it out of part numbers like
 # "A2485" or "MVVK2KH".
-RE_CHIP_GEN = re.compile(r'\bm([1-4])(?!\d)', re.IGNORECASE)
+RE_CHIP_GEN = re.compile(r'\bm([1-9])(?!\d)', re.IGNORECASE)
 
 # Max-tier chips were never sold below these RAM sizes, so the chip name alone
 # proves the listing qualifies even when the seller never states the memory.
-RE_MAX_CHIP = re.compile(r'\bm([1-4])\s*(?:max|맥스)\b', re.IGNORECASE)
+RE_MAX_CHIP = re.compile(r'\bm([1-9])\s*(?:max|맥스)\b', re.IGNORECASE)
 MAX_CHIP_MIN_RAM = {1: 32, 2: 32, 3: 36, 4: 36}
 
 # Chip with its Pro/Max tier. A spaced Korean "프로" is left out because "M4 프로"
@@ -211,7 +211,7 @@ def check_macbook_match(item):
     # 6. Ensure it has Apple Silicon, recent enough to be worth the money
     chip_gen = parse_chip_generation(title_lower, desc_lower)
     if chip_gen is None:
-        return False, "No Apple Silicon chip mention (M1/M2/M3/M4)"
+        return False, "No Apple Silicon chip mention (M1, M2, ...)"
     if chip_gen < config.MIN_CHIP_GENERATION:
         return False, f"M{chip_gen} is older than the M{config.MIN_CHIP_GENERATION} minimum"
 
