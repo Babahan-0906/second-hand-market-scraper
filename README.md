@@ -17,7 +17,7 @@ Edit `config.py`:
 ```python
 SEARCH_QUERY = "맥북 프로"
 PRICE_MIN = 1000000
-PRICE_MAX = 2100000
+PRICE_MAX = 2400000
 MIN_CHIP_GENERATION = 2   # skip M1
 MIN_RAM_GB = 32
 CHIP_MIN_RAM_GB = {"M4 Pro": 24}  # chips accepted with less than MIN_RAM_GB

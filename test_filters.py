@@ -124,10 +124,10 @@ class TestLiveFailureCases(unittest.TestCase):
                           "맥북프로 M3 Pro 32GB 부품용", "맥북 매입 M3 Max 36GB"]:
             self.assertFalse(is_matching_macbook(bad_title, ""), bad_title)
 
-    def test_price_bound_is_21m(self):
-        item = {"title": "맥북프로 M2 Max 32GB 1TB", "description": "", "price": 2100000}
+    def test_price_bound_is_24m(self):
+        item = {"title": "맥북프로 M2 Max 32GB 1TB", "description": "", "price": 2400000}
         self.assertTrue(check_macbook_match(item)[0])
-        item["price"] = 2100001
+        item["price"] = 2400001
         self.assertFalse(check_macbook_match(item)[0])
 
 

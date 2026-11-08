@@ -3,7 +3,7 @@ import os
 # Scraper Settings
 SEARCH_QUERY = "맥북 프로"
 PRICE_MIN = 1000000      # Lower bound to filter out accessories, cases, and dummy listings
-PRICE_MAX = 2100000     # Upper bound (2.1 million KRW)
+PRICE_MAX = 2400000     # Upper bound (2.4 million KRW)
 
 # Oldest Apple Silicon generation worth a notification. M1 machines (M1 Pro and
 # M1 Max included) are old enough now that they are not worth the money, so the
