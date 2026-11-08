@@ -10,6 +10,13 @@ PRICE_MAX = 2100000     # Upper bound (2.1 million KRW)
 # floor is M2. Set to 1 to see M1 listings again.
 MIN_CHIP_GENERATION = 2
 
+# Smallest unified memory worth a notification.
+MIN_RAM_GB = 32
+
+# Chips worth having with less memory than MIN_RAM_GB, keyed "M<gen> <tier>".
+# M4 Pro at 24GB outperforms the older Pro chips at 32GB.
+CHIP_MIN_RAM_GB = {"M4 Pro": 24}
+
 # Ignore listings posted longer ago than this. Bunjang and Joonggonara return
 # newest-first, but Danggeun's search returns a backlog going back years, and a
 # listing still up after a month is usually stale or overpriced.

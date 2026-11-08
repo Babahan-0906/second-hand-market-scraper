@@ -148,6 +148,29 @@ class TestLiveFailureCases(unittest.TestCase):
             "맥북프로 14인치 M3 Pro 36GB 512GB", "이전에 쓰던 M1 에어보다 훨씬 빠릅니다."))
 
 
+class TestChipRamFloors(unittest.TestCase):
+    """M4 Pro is accepted at 24GB; every other chip still needs config.MIN_RAM_GB."""
+
+    def test_m4_pro_24gb_matches(self):
+        for title in ["맥북프로 14 M4 Pro 24GB 512GB", "맥북 프로 m4pro 24/512",
+                      "맥북프로 M4프로 24기가 1TB", "MacBook Pro 14 M4-Pro 24GB"]:
+            self.assertTrue(is_matching_macbook(title, ""), title)
+
+    def test_tier_from_description_when_title_omits_it(self):
+        self.assertTrue(is_matching_macbook("맥북프로 14인치 M4 24GB 512GB", "칩: Apple M4 Pro 12코어"))
+
+    def test_base_m4_24gb_rejected(self):
+        for title in ["맥북프로 14 M4 24GB 1TB", "맥북 M4 프로 14인치 24GB 512GB"]:
+            self.assertFalse(is_matching_macbook(title, ""), title)
+
+    def test_other_pro_chips_keep_the_general_floor(self):
+        for title in ["맥북프로 14 M3 Pro 18GB 512GB", "맥북프로 M2 Pro 16GB 1TB", "맥북프로 M5 Pro 24GB 1TB"]:
+            self.assertFalse(is_matching_macbook(title, ""), title)
+
+    def test_m4_pro_below_24gb_rejected(self):
+        self.assertFalse(is_matching_macbook("맥북프로 M4 Pro 16GB", ""))
+
+
 class TestListingAge(unittest.TestCase):
 
     def _item(self, created_at):
@@ -226,3 +249,4 @@ class TestDaangnResponseShapes(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

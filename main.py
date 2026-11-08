@@ -40,6 +40,10 @@ RE_CHIP_GEN = re.compile(r'\bm([1-4])(?!\d)', re.IGNORECASE)
 RE_MAX_CHIP = re.compile(r'\bm([1-4])\s*(?:max|맥스)\b', re.IGNORECASE)
 MAX_CHIP_MIN_RAM = {1: 32, 2: 32, 3: 36, 4: 36}
 
+# Chip with its Pro/Max tier. A spaced Korean "프로" is left out because "M4 프로"
+# usually means a MacBook Pro with the base M4, not an M4 Pro chip.
+RE_CHIP_TIER = re.compile(r'\bm([1-9])(?!\d)(?:\s*-?\s*(pro|max|맥스)|(프로))', re.IGNORECASE)
+
 # Wanted-to-buy posts and dealer ads: matched against the title only, where these
 # words are unambiguous (a description may well say "부품용은 아닙니다").
 RE_EXCLUDE_TITLE = re.compile(r'(삽니다|구합니다|구해요|구매합니다|(?<!구)매입|부품용|침수)')
@@ -104,6 +108,23 @@ def parse_chip_generation(title, description):
             return max(generations)
     return None
 
+def parse_chip_tier(title, description, generation):
+    """Returns "Pro", "Max" or "" for the named generation, title first."""
+    for text in (title, description):
+        tiers = set()
+        for m in RE_CHIP_TIER.finditer(text):
+            if int(m.group(1)) == generation:
+                tier = (m.group(2) or m.group(3)).lower()
+                tiers.add("Max" if tier in ("max", "맥스") else "Pro")
+        if tiers:
+            return "Max" if "Max" in tiers else "Pro"
+    return ""
+
+def required_ram(generation, tier):
+    """Minimum RAM for this chip: config.MIN_RAM_GB unless the chip has its own floor."""
+    chip = f"M{generation} {tier}".strip()
+    return min(config.CHIP_MIN_RAM_GB.get(chip, config.MIN_RAM_GB), config.MIN_RAM_GB)
+
 def implied_min_ram(text):
     """Returns the RAM floor guaranteed by the chip name, or None if not a Max chip."""
     match = RE_MAX_CHIP.search(text)
@@ -112,12 +133,12 @@ def implied_min_ram(text):
 def parse_ram_size(title, description):
     """
     Parses RAM size from title and description.
-    Returns the maximum RAM size found if it fits criteria (>=32GB), otherwise None.
+    Returns the maximum RAM size found if it is at least config.MIN_RAM_GB, otherwise None.
     """
     combined = f"{title}\n{description}"
     rams = parse_ram_from_text(combined)
     max_ram = max(rams) if rams else None
-    return max_ram if max_ram and max_ram >= 32 else None
+    return max_ram if max_ram and max_ram >= config.MIN_RAM_GB else None
 
 def parse_created_at(value):
     """Parses a listing timestamp into an aware datetime, or None if unusable.
@@ -145,7 +166,7 @@ def listing_age_days(item):
 
 def check_macbook_match(item):
     """
-    Applies logic filters to verify if the listing is an Apple Silicon MacBook Pro with >=32GB RAM.
+    Applies logic filters to verify if the listing is an Apple Silicon MacBook Pro with enough RAM.
     Returns (is_match, reason).
     """
     title = item.get("title", "")
@@ -202,16 +223,19 @@ def check_macbook_match(item):
             return True, f"Matching MacBook Pro (Max chip implies >={implied}GB RAM, not stated)"
         return False, "No valid RAM size found in title or description"
 
+    tier = parse_chip_tier(title_lower, desc_lower, chip_gen)
+    min_ram = required_ram(chip_gen, tier)
     max_ram = max(desc_rams)
-    if max_ram < 32:
-        return False, f"Parsed RAM size {max_ram}GB is < 32GB"
+    if max_ram < min_ram:
+        chip = f"M{chip_gen} {tier}".strip()
+        return False, f"Parsed RAM size {max_ram}GB is < {min_ram}GB required for {chip}"
 
     # Handle false comparison cases: e.g. "I selling 16GB, upgraded to 32GB".
     # Skipped when the title itself states a qualifying size, since the title
     # describes the unit for sale and the description is the one telling a story.
     title_rams = parse_ram_from_text(title_lower)
-    title_qualifies = bool(title_rams) and max(title_rams) >= 32
-    lower_rams = [r for r in desc_rams if r < 32]
+    title_qualifies = bool(title_rams) and max(title_rams) >= min_ram
+    lower_rams = [r for r in desc_rams if r < min_ram]
     if lower_rams and not title_qualifies:
         # Check if the description contains upgrade/change context
         upgrade_keywords = ["업그레이드", "기변", "넘어", "바꾸", "upgrade", "changed"]
@@ -264,7 +288,7 @@ def save_seen_listings(seen_set):
         print(f"Error saving seen listings: {e}")
 
 def main():
-    parser = argparse.ArgumentParser(description="Second-hand market scraper for MacBook Pro 32GB+")
+    parser = argparse.ArgumentParser(description="Second-hand market scraper for MacBook Pros")
     parser.add_argument("--dry-run", action="store_true", help="Run search and filtering without sending notifications or saving state")
     args = parser.parse_args()
     
