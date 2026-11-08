@@ -150,12 +150,16 @@ class TestLiveFailureCases(unittest.TestCase):
 
 
 class TestChipRamFloors(unittest.TestCase):
-    """M4 Pro is accepted at 24GB; every other chip still needs config.MIN_RAM_GB."""
+    """M4 and M5 Pro are accepted at 24GB; every other chip still needs config.MIN_RAM_GB."""
 
     def test_m4_pro_24gb_matches(self):
         for title in ["맥북프로 14 M4 Pro 24GB 512GB", "맥북 프로 m4pro 24/512",
                       "맥북프로 M4프로 24기가 1TB", "MacBook Pro 14 M4-Pro 24GB"]:
             self.assertTrue(is_matching_macbook(title, ""), title)
+
+    def test_m5_pro_24gb_matches(self):
+        self.assertTrue(is_matching_macbook("맥북프로 14 M5 Pro 24GB 1TB", ""))
+        self.assertFalse(is_matching_macbook("맥북프로 14 M5 24GB 1TB", ""))
 
     def test_tier_from_description_when_title_omits_it(self):
         self.assertTrue(is_matching_macbook("맥북프로 14인치 M4 24GB 512GB", "칩: Apple M4 Pro 12코어"))
@@ -165,7 +169,7 @@ class TestChipRamFloors(unittest.TestCase):
             self.assertFalse(is_matching_macbook(title, ""), title)
 
     def test_other_pro_chips_keep_the_general_floor(self):
-        for title in ["맥북프로 14 M3 Pro 18GB 512GB", "맥북프로 M2 Pro 16GB 1TB", "맥북프로 M5 Pro 24GB 1TB"]:
+        for title in ["맥북프로 14 M3 Pro 18GB 512GB", "맥북프로 M2 Pro 16GB 1TB"]:
             self.assertFalse(is_matching_macbook(title, ""), title)
 
     def test_m4_pro_below_24gb_rejected(self):

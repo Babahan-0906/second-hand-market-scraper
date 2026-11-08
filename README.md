@@ -1,7 +1,7 @@
 # Second-Hand Market Scraper
 
 Watches Korean second-hand markets (번개장터, 당근마켓, 중고나라, 맥사) for MacBook Pros
-matching a spec (M2 or newer, 32GB+ RAM or an M4 Pro with 24GB, in a price range, posted
+matching a spec (M2 or newer, 32GB+ RAM or an M4/M5 Pro with 24GB, in a price range, posted
 recently) and sends a clickable desktop notification for each new match.
 
 ## Install
@@ -20,7 +20,7 @@ PRICE_MIN = 1000000
 PRICE_MAX = 2400000
 MIN_CHIP_GENERATION = 2   # skip M1
 MIN_RAM_GB = 32
-CHIP_MIN_RAM_GB = {"M4 Pro": 24}  # chips accepted with less than MIN_RAM_GB
+CHIP_MIN_RAM_GB = {"M4 Pro": 24, "M5 Pro": 24}  # chips accepted with less than MIN_RAM_GB
 MAX_LISTING_AGE_DAYS = 30 # skip stale posts
 ```
 
