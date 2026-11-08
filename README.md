@@ -1,6 +1,6 @@
 # Second-Hand Market Scraper
 
-Watches Korean second-hand markets (번개장터, 당근마켓, 중고나라) for MacBook Pros
+Watches Korean second-hand markets (번개장터, 당근마켓, 중고나라, 맥사) for MacBook Pros
 matching a spec (M2 or newer, 32GB+ RAM or an M4 Pro with 24GB, in a price range, posted
 recently) and sends a clickable desktop notification for each new match.
 
@@ -68,3 +68,11 @@ logs how many regions it failed to read:
 
 Seeing that on most runs means the source IP is being throttled, not that nobody
 is selling anything.
+
+## MacSa coverage
+
+MacSa's search is rendered in the browser from `/api/`, which its robots.txt
+disallows, so the scraper reads the 20 newest listings on the home page instead.
+At the 10-minute timer interval that keeps up unless more than 20 MacBooks are
+listed between runs. MacSa listings carry no posting date, so the age filter
+never drops them; `seen_listings.json` still stops repeat notifications.

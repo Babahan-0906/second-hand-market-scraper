@@ -4,6 +4,7 @@ import config
 from main import (is_matching_macbook, parse_ram_size, parse_ram_from_text,
                   check_macbook_match, parse_created_at, listing_age_days)
 from daangn import extract_articles, count_product_ads
+from macsa import parse_card
 
 class TestMacBookFilters(unittest.TestCase):
     
@@ -250,3 +251,22 @@ class TestDaangnResponseShapes(unittest.TestCase):
 if __name__ == "__main__":
     unittest.main()
 
+
+class TestMacsaCards(unittest.TestCase):
+    """Card text as extracted from MacSa's home page."""
+
+    def test_full_card(self):
+        texts = ["MacBook Pro", "프로 14 M4 Pro(F) 24/1T 블랙 S 100%", "24", "GB", "·", "1TB", "·",
+                 "풀칩", "S급", "🔋", "100", "%", "동탄 강남", "280만원"]
+        self.assertEqual(parse_card(texts), {"line": "MacBook Pro", "ram": 24, "storage": "1TB",
+                                             "location": "동탄 강남", "price": 2800000})
+
+    def test_card_without_chip_bin_or_battery(self):
+        texts = ["MacBook Pro", "M4 Pro 16", "24", "GB", "·", "512GB", "A급", "강남", "1,280만원"]
+        card = parse_card(texts)
+        self.assertEqual((card["storage"], card["location"], card["price"]), ("512GB", "강남", 12800000))
+
+    def test_accessory_price_format_is_skipped(self):
+        texts = ["MacBook Pro", "맥북 프로 Mac OS Catalina", "8", "GB", "·", "256GB", "", "B급",
+                 "🔋", "85", "%", "전지역", "5만 5,000원"]
+        self.assertIsNone(parse_card(texts))

@@ -8,6 +8,7 @@ import config
 from bunjang import fetch_bunjang_listings
 from daangn import fetch_daangn_listings, DAANGN_ORIGIN
 from joongna import fetch_joongna_listings
+from macsa import fetch_macsa_listings
 from notifier import notify_match
 
 # Regex patterns for filtering
@@ -294,7 +295,7 @@ def main():
     
     print(f"=== MacBook Pro Scraper Run Start: {config.SEARCH_QUERY} ===")
     
-    # 1. Fetch listings from Bunjang, Danggeun, and Joonggonara
+    # 1. Fetch listings from Bunjang, Danggeun, Joonggonara, and MacSa
     print("Fetching listings from Bunjang...")
     bunjang_items = fetch_bunjang_listings()
     print(f"Bunjang returned {len(bunjang_items)} normalized items.")
@@ -306,8 +307,12 @@ def main():
     print("Fetching listings from Joonggonara...")
     joongna_items = fetch_joongna_listings()
     print(f"Joonggonara returned {len(joongna_items)} normalized items.")
-    
-    all_items = bunjang_items + daangn_items + joongna_items
+
+    print("Fetching listings from MacSa...")
+    macsa_items = fetch_macsa_listings()
+    print(f"MacSa returned {len(macsa_items)} normalized items.")
+
+    all_items = bunjang_items + daangn_items + joongna_items + macsa_items
     
     # 2. Filter matches
     matches = []
