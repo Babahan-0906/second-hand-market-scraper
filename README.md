@@ -38,6 +38,9 @@ python -m unittest        # run filter tests
 
 ## Run on a timer
 
+The timer is no longer installed, so the scraper only runs when started by
+hand. To bring it back:
+
 `macbook-scraper.service.in` is a template: it carries no checkout path or
 interpreter of its own, so generate the real unit from it. Run this from the
 checkout directory, which is what `$PWD` picks up:
