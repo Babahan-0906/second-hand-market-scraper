@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 import config
 from main import (is_matching_macbook, parse_ram_size, parse_ram_from_text,
                   check_macbook_match, parse_created_at, listing_age_days)
-from daangn import extract_articles, count_product_ads
+from daangn import extract_articles, count_product_ads, count_nearby_articles
 from macsa import parse_card
 
 class TestMacBookFilters(unittest.TestCase):
@@ -250,6 +250,20 @@ class TestDaangnResponseShapes(unittest.TestCase):
 
     def test_ads_missing_entirely_counts_as_zero(self):
         self.assertEqual(count_product_ads({self.ROUTE: {"buySellArticles": []}}), 0)
+
+    def test_nearby_sellers_counted_against_pinned_and_listed_regions(self):
+        loader = {self.ROUTE: {
+            "searchRegion": {"id": "5810", "name": "구성동"},
+            "nearbyRegions": [{"id": 5837, "name": "어은동"}],
+        }}
+        articles = [{"region": {"name": "구성동"}}, {"region": {"name": "어은동"}},
+                    {"region": {"name": "역삼동"}}, {}]
+        self.assertEqual(count_nearby_articles(loader, articles), 2)
+
+    def test_no_region_info_counts_as_zero_nearby(self):
+        # Reads as the Seoul fallback, so a layout change is loud, not silent.
+        articles = [{"region": {"name": "구성동"}}]
+        self.assertEqual(count_nearby_articles({self.ROUTE: {}}, articles), 0)
 
 
 if __name__ == "__main__":

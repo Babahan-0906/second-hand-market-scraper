@@ -22,6 +22,7 @@ MIN_CHIP_GENERATION = 2   # skip M1
 MIN_RAM_GB = 32
 CHIP_MIN_RAM_GB = {"M4 Pro": 24, "M5 Pro": 24}  # chips accepted with less than MIN_RAM_GB
 MAX_LISTING_AGE_DAYS = 30 # skip stale posts
+DAANGN_NEARBY_REGION = 5810  # extra Danggeun search near KAIST; None to skip
 ```
 
 Set `ENABLE_TELEGRAM = True` with `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`
@@ -68,6 +69,27 @@ logs how many regions it failed to read:
 
 Seeing that on most runs means the source IP is being throttled, not that nobody
 is selling anything.
+
+## Danggeun nearby search
+
+Besides the nationwide search, each run searches Danggeun once more pinned to
+`DAANGN_NEARBY_REGION` (구성동, the KAIST campus), so listings within pickup
+range show up even when the nationwide results never reach them. That search
+uses `DAANGN_NEARBY_QUERY` ("맥북") rather than `SEARCH_QUERY`: Danggeun ignores
+the region pin for "맥북 프로" and returns the same nationwide list everywhere,
+but honours it for "맥북". The usual filters still drop the Airs that the
+broader keyword brings in.
+
+Even for "맥북", Danggeun sometimes answers with its 역삼동 (Seoul) results while
+still labelling the page as 구성동. The scraper counts that response as unread
+rather than reporting no local listings, and the next run usually gets through:
+
+```
+[Danggeun] Region 5810: almost no listings from nearby neighborhoods — Danggeun likely served its Seoul fallback instead.
+```
+
+To pin the search somewhere else, open a Danggeun search in the browser, pick
+the neighborhood, and copy the number from the `in=` parameter in the URL.
 
 ## MacSa coverage
 

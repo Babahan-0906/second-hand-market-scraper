@@ -37,6 +37,14 @@ DAANGN_SEED_REGIONS = [
     1140,  # 대전 서구 내동
 ]
 
+# One more Danggeun search pinned near KAIST, so listings within pickup range are
+# not crowded out of the nationwide results. It needs its own keyword: Danggeun
+# ignores `in=` for "맥북 프로" (every region returns the same nationwide list) but
+# honours it for "맥북", mixing listings near the pinned neighborhood into the
+# results. Set the region to None to skip this search.
+DAANGN_NEARBY_REGION = 5810  # 대전 유성구 구성동 (KAIST)
+DAANGN_NEARBY_QUERY = "맥북"
+
 # Seen listings database file
 SEEN_LISTINGS_FILE = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), 

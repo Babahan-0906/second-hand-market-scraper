@@ -18,6 +18,10 @@ DAANGN_ORIGIN = "https://www.daangn.com"
 REGION_DELAY_MIN = 3.0
 REGION_DELAY_MAX = 7.0
 
+# A search that Danggeun really pins carries dozens of listings from the pinned
+# neighborhood and the ones beside it; its Seoul fallback carries a handful.
+MIN_NEARBY_ARTICLES = 10
+
 def _buy_sell_routes(routes_data):
     """Yields the loaderData entries belonging to the buy-sell search route.
 
@@ -59,12 +63,34 @@ def count_product_ads(routes_data):
             total += len(ads)
     return total
 
-def fetch_daangn_region(region_id):
-    """Queries Danggeun search pinned to a single neighborhood id.
+def count_nearby_articles(routes_data, articles):
+    """Counts articles whose seller is in the pinned neighborhood or one the page
+    lists beside it.
+
+    Used only to tell a pinned response apart from the Seoul fallback: see
+    fetch_daangn_region."""
+    names = set()
+    for route_val in _buy_sell_routes(routes_data):
+        pinned = route_val.get("searchRegion")
+        if isinstance(pinned, dict):
+            names.add(pinned.get("name"))
+        for region in route_val.get("nearbyRegions") or []:
+            if isinstance(region, dict):
+                names.add(region.get("name"))
+    names.discard(None)
+    total = 0
+    for art in articles:
+        region = art.get("region")
+        if isinstance(region, dict) and region.get("name") in names:
+            total += 1
+    return total
+
+def fetch_daangn_region(region_id, query, expect_local=False):
+    """Queries Danggeun search for `query` pinned to a single neighborhood id.
 
     Returns a list of normalized listings, or None if the region could not be
     read at all, so the caller can report how much of the run actually landed."""
-    query_encoded = urllib.parse.quote(config.SEARCH_QUERY)
+    query_encoded = urllib.parse.quote(query)
     # Hit the canonical buy-sell endpoint directly with the region pinned via `in=`.
     url = f"https://www.daangn.com/kr/buy-sell/?search={query_encoded}&in={region_id}"
 
@@ -140,6 +166,14 @@ def fetch_daangn_region(region_id):
                   f"request looks throttled rather than genuinely empty.")
             return None
 
+        # Danggeun sometimes answers a pinned search with its 역삼동 (Seoul)
+        # results while still labelling the page with the pinned region, so a
+        # search meant to find local listings checks that it actually got some.
+        if expect_local and count_nearby_articles(routes_data, articles) < MIN_NEARBY_ARTICLES:
+            print(f"[Danggeun] Region {region_id}: almost no listings from nearby "
+                  f"neighborhoods — Danggeun likely served its Seoul fallback instead.")
+            return None
+
         results = []
         for art in articles:
             # Extract basic data
@@ -210,13 +244,17 @@ def fetch_daangn_region(region_id):
         return None
 
 def fetch_daangn_listings():
-    """Queries Danggeun across all seed regions (config.DAANGN_SEED_REGIONS) and returns merged, deduped listings."""
+    """Queries Danggeun across all seed regions plus the nearby region and returns merged, deduped listings."""
+    searches = [(region_id, config.SEARCH_QUERY, False) for region_id in config.DAANGN_SEED_REGIONS]
+    if config.DAANGN_NEARBY_REGION:
+        searches.append((config.DAANGN_NEARBY_REGION, config.DAANGN_NEARBY_QUERY, True))
+
     merged = {}
     unread = 0
-    for idx, region_id in enumerate(config.DAANGN_SEED_REGIONS):
+    for idx, (region_id, query, expect_local) in enumerate(searches):
         if idx:
             time.sleep(random.uniform(REGION_DELAY_MIN, REGION_DELAY_MAX))
-        region_items = fetch_daangn_region(region_id)
+        region_items = fetch_daangn_region(region_id, query, expect_local)
         if region_items is None:
             unread += 1
             continue
@@ -227,7 +265,7 @@ def fetch_daangn_listings():
     if unread:
         # Without this line a throttled run is indistinguishable in the log from
         # a run where Danggeun simply had nothing to show.
-        print(f"[Danggeun] {unread} of {len(config.DAANGN_SEED_REGIONS)} regions "
+        print(f"[Danggeun] {unread} of {len(searches)} regions "
               f"could not be read this run.")
 
     results = list(merged.values())
